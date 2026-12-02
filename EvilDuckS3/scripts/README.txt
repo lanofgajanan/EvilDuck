@@ -1,28 +1,21 @@
-EvilDuckS3 script library (48+ payloads)
-=======================================
+EvilDuckS3 Curated Script Library
+=================================
 
 Folders
-  demos/      Feature tests (delay, repeat, locale, LED, KEYCODE)
-  windows/    Windows shortcuts and apps
-  linux/      Linux desktop launcher scripts
-  macos/      macOS Spotlight / shortcuts
-  advanced/   VAR, IF, WHILE, SAVE, READ, ATTACKMODE
+  demos/      Feature tests (Notepad, typing, RGB LED, Mouse, KEYCODE, LOCALE)
+  windows/    Windows utilities & diagnostics (cmd, ping, sysinfo, shortcuts, Rickroll)
+  linux/      Linux terminal, ping, sysinfo, nano
+  macos/      macOS Spotlight & lock screen
+  advanced/   VAR, IF/ELSE, WHILE, USBMODE, SPIFFS I/O, ATTACKMODE
 
-Upload to the duck
-------------------
-1. Web UI: Upload -> pick SPIFFS or SD (use sd:name.txt for SD)
-2. SPIFFS bulk flash:
-     cd scripts
-     .\sync_to_data.ps1
-     Arduino IDE -> Tools -> ESP32 Sketch Data Upload
-3. SD card: copy folders to /scripts/ on the card
-4. Serial CLI: run demos/01_hello_windows.txt
+Mouse Commands (NORMAL USB mode)
+  MOUSE MOVE <dx> <dy>        Relative move (+dx=Right, -dx=Left, +dy=Down, -dy=Up)
+  MOUSE GOTO <x> <y>          Absolute jump (0..32767 or 50% 50%)
+  MOUSE CLICK <LEFT|RIGHT|MIDDLE>
+  MOUSE PRESS / RELEASE <btn>
+  MOUSE SCROLL <steps>        + up, - down
 
-Device paths
-------------
-  SPIFFS:  demos/01_hello_windows.txt
-  SD:      sd:payload.txt  ->  /scripts/payload.txt
-
-Built-in examples (firmware, first boot): examples/hello.txt etc.
+Built-in firmware examples (auto-installed to SPIFFS on boot): examples/* and windows/rickroll.txt
+Sync scripts/ -> data/ with: .\scripts\sync_to_data.ps1
 
 Only test on systems you own or are authorized to use.

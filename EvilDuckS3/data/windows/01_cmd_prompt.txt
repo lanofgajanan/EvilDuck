@@ -1,0 +1,6 @@
+REM Windows — open Command Prompt
+DEFAULTDELAY 60
+GUI r
+DELAY 350
+STRING cmd
+ENTER

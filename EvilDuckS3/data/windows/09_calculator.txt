@@ -1,0 +1,6 @@
+REM Windows — open Calculator
+DEFAULTDELAY 60
+GUI r
+DELAY 350
+STRING calc
+ENTER

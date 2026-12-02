@@ -1,0 +1,7 @@
+REM Mouse demo (NORMAL USB mode): center cursor then trace a square
+DEFAULTDELAY 150
+MOUSE GOTO 50% 50%
+MOUSE MOVE 120 0
+MOUSE MOVE 0 120
+MOUSE MOVE -120 0
+MOUSE MOVE 0 -120

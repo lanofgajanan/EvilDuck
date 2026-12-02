@@ -1,0 +1,4 @@
+REM Switch USB mode at end of script (BOOT or NORMAL) and reboot
+LED 0 120 255
+DELAY 300
+USBMODE NORMAL

@@ -1,0 +1,6 @@
+REM Linux — open terminal and run ping check
+DEFAULTDELAY 80
+CTRL ALT t
+DELAY 700
+STRING ping -c 4 1.1.1.1
+ENTER

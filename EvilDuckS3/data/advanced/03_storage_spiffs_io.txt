@@ -1,0 +1,5 @@
+REM Save, append, and read a note in internal SPIFFS
+VAR $note = EvilDuck_OK
+SAVE notes.txt STRING $note
+APPEND notes.txt STRING _v2
+READ notes.txt $loaded

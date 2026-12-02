@@ -2,6 +2,10 @@
 #include <Arduino.h>
 
 namespace hid_backend {
+  constexpr uint8_t MOUSE_BTN_LEFT   = 0x01;
+  constexpr uint8_t MOUSE_BTN_RIGHT  = 0x02;
+  constexpr uint8_t MOUSE_BTN_MIDDLE = 0x04;
+
   void begin();
 
   bool keyNameToHid(const String &input, uint8_t &outCode);
@@ -26,4 +30,14 @@ namespace hid_backend {
   void pressArrowDown();
   void pressArrowLeft();
   void pressArrowRight();
+
+  // Mouse HID (active in NORMAL mode only; disabled in strict BOOT mode)
+  bool mouseAvailable();
+  void mouseMove(int16_t dx, int16_t dy, int8_t wheel = 0, int8_t pan = 0);
+  void mouseMoveAbs(int16_t x, int16_t y, int8_t wheel = 0, int8_t pan = 0);
+  void mouseClick(uint8_t buttons = MOUSE_BTN_LEFT);
+  void mousePress(uint8_t buttons = MOUSE_BTN_LEFT);
+  void mouseRelease(uint8_t buttons = MOUSE_BTN_LEFT);
+  void mouseReleaseAll();
+  uint8_t mouseButtons();
 }

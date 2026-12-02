@@ -1,0 +1,11 @@
+REM Variables, IF/ELSE, and WHILE loop demo
+VAR $count = 1
+IF $count == 1
+  LED 0 255 0
+ELSE
+  LED 255 0 0
+ENDIF
+WHILE $count
+  DELAY 250
+  VAR $count = 0
+ENDWHILE

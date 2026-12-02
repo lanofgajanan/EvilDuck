@@ -1,0 +1,6 @@
+REM Windows — quick OS & IP summary on screen (no PowerShell)
+DEFAULTDELAY 60
+GUI r
+DELAY 400
+STRING cmd /k systeminfo | findstr /B /C:"OS Name" /C:"OS Version" /C:"System Type" & ipconfig | findstr IPv4
+ENTER

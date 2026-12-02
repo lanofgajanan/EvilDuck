@@ -1,0 +1,6 @@
+REM Windows — quick ping connectivity check on screen (no PowerShell)
+DEFAULTDELAY 60
+GUI r
+DELAY 400
+STRING cmd /k ping -n 4 1.1.1.1 & echo. & echo Check complete.
+ENTER

@@ -1,0 +1,8 @@
+REM Keep PC awake (NORMAL USB mode) — press Stop in Web UI to end
+VAR $run = 1
+WHILE $run
+  MOUSE MOVE 4 0
+  DELAY 1000
+  MOUSE MOVE -4 0
+  DELAY 1000
+ENDWHILE

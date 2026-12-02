@@ -1,0 +1,6 @@
+REM macOS — open Safari via Spotlight
+DEFAULTDELAY 80
+GUI SPACE
+DELAY 350
+STRING Safari
+ENTER

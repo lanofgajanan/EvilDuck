@@ -1,0 +1,2 @@
+REM Windows — lock workstation
+GUI l

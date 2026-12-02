@@ -1,0 +1,8 @@
+REM Linux — open nano editor with a note
+DEFAULTDELAY 80
+CTRL ALT t
+DELAY 700
+STRING nano /tmp/evilduck_note.txt
+ENTER
+DELAY 400
+STRING Notes from EvilDuck S3

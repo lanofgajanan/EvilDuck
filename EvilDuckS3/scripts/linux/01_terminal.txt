@@ -1,9 +1,6 @@
-REM Open terminal (GNOME/KDE/XFCE — launcher search)
-DEFAULTDELAY 100
-GUI
-DELAY 400
-STRING terminal
-ENTER
+REM Linux — open terminal and print greeting
+DEFAULTDELAY 80
+CTRL ALT t
 DELAY 700
-STRING echo EvilDuck S3 on Linux
+STRING echo "Hello from EvilDuck S3"
 ENTER

@@ -9,7 +9,6 @@
 #include "attackmode.h"
 #include "script_log.h"
 #include "settings.h"
-#include "duckscript.h"
 #include <cstdlib>
 
 static com::cb_t cbDone = nullptr;
@@ -81,6 +80,109 @@ bool fileIoWrite(const String &fileRef, const String &payload, bool append) {
   return ok;
 }
 
+bool parseMouseButton(const String &tok, uint8_t &outBtn) {
+  String t = trimLine(tok);
+  t.toUpperCase();
+  if (t == "LEFT" || t == "L" || t == "1") { outBtn = hid_backend::MOUSE_BTN_LEFT; return true; }
+  if (t == "RIGHT" || t == "R" || t == "2") { outBtn = hid_backend::MOUSE_BTN_RIGHT; return true; }
+  if (t == "MIDDLE" || t == "M" || t == "4") { outBtn = hid_backend::MOUSE_BTN_MIDDLE; return true; }
+  if (t == "ALL") {
+    outBtn = hid_backend::MOUSE_BTN_LEFT | hid_backend::MOUSE_BTN_RIGHT | hid_backend::MOUSE_BTN_MIDDLE;
+    return true;
+  }
+  return false;
+}
+
+int16_t parseAbsCoord(const String &tok) {
+  String t = trimLine(tok);
+  if (t.endsWith("%")) {
+    float pct = t.substring(0, t.length() - 1).toFloat();
+    long v = lroundf((constrain(pct, 0.0f, 100.0f) / 100.0f) * 32767.0f);
+    return static_cast<int16_t>(constrain(v, 0L, 32767L));
+  }
+  return static_cast<int16_t>(constrain(t.toInt(), 0L, 32767L));
+}
+
+int splitTokens(const String &in, String *out, int maxTokens) {
+  int count = 0;
+  int i = 0;
+  const int n = in.length();
+  while (i < n && count < maxTokens) {
+    while (i < n && (in[i] == ' ' || in[i] == '\t')) ++i;
+    if (i >= n) break;
+    int j = i;
+    while (j < n && in[j] != ' ' && in[j] != '\t') ++j;
+    out[count++] = in.substring(i, j);
+    i = j;
+  }
+  return count;
+}
+
+bool execMouseLine(const String &rest) {
+  if (!attackmode::hidEnabled()) return true;
+  if (!hid_backend::mouseAvailable()) {
+    script_log::warn("MOUSE ignored in BOOT mode (switch to NORMAL mode)");
+    debug::error("MOUSE ignored: requires NORMAL USB mode");
+    return false;
+  }
+  String tok[5];
+  int n = splitTokens(rest, tok, 5);
+  if (n == 0) return false;
+  String sub = tok[0];
+  sub.toUpperCase();
+
+  if (sub == "MOVE") {
+    if (n < 3) return false;
+    int16_t dx = static_cast<int16_t>(tok[1].toInt());
+    int16_t dy = static_cast<int16_t>(tok[2].toInt());
+    int8_t wheel = (n >= 4) ? static_cast<int8_t>(constrain(tok[3].toInt(), -127L, 127L)) : 0;
+    int8_t pan = (n >= 5) ? static_cast<int8_t>(constrain(tok[4].toInt(), -127L, 127L)) : 0;
+    hid_backend::mouseMove(dx, dy, wheel, pan);
+    return true;
+  }
+  if (sub == "GOTO" || sub == "ABS") {
+    if (n < 3) return false;
+    hid_backend::mouseMoveAbs(parseAbsCoord(tok[1]), parseAbsCoord(tok[2]));
+    return true;
+  }
+  if (sub == "SCROLL") {
+    if (n < 2) return false;
+    int8_t wheel = static_cast<int8_t>(constrain(tok[1].toInt(), -127L, 127L));
+    int8_t pan = (n >= 3) ? static_cast<int8_t>(constrain(tok[2].toInt(), -127L, 127L)) : 0;
+    hid_backend::mouseMove(0, 0, wheel, pan);
+    return true;
+  }
+  if (sub == "LCLICK") { hid_backend::mouseClick(hid_backend::MOUSE_BTN_LEFT); return true; }
+  if (sub == "RCLICK") { hid_backend::mouseClick(hid_backend::MOUSE_BTN_RIGHT); return true; }
+  if (sub == "MCLICK") { hid_backend::mouseClick(hid_backend::MOUSE_BTN_MIDDLE); return true; }
+  if (sub == "DBLCLICK") {
+    hid_backend::mouseClick(hid_backend::MOUSE_BTN_LEFT);
+    delay(60);
+    hid_backend::mouseClick(hid_backend::MOUSE_BTN_LEFT);
+    return true;
+  }
+  if (sub == "CLICK") {
+    uint8_t btn = hid_backend::MOUSE_BTN_LEFT;
+    if (n >= 2 && !parseMouseButton(tok[1], btn)) return false;
+    hid_backend::mouseClick(btn);
+    return true;
+  }
+  if (sub == "PRESS") {
+    uint8_t btn = hid_backend::MOUSE_BTN_LEFT;
+    if (n >= 2 && !parseMouseButton(tok[1], btn)) return false;
+    hid_backend::mousePress(btn);
+    return true;
+  }
+  if (sub == "RELEASE") {
+    if (n < 2) { hid_backend::mouseReleaseAll(); return true; }
+    uint8_t btn = 0;
+    if (!parseMouseButton(tok[1], btn)) return false;
+    hid_backend::mouseRelease(btn);
+    return true;
+  }
+  return false;
+}
+
 bool execKeycodeLine(const String &rest) {
   String r = trimLine(rest);
   uint8_t modifiers = 0;
@@ -136,19 +238,6 @@ bool execLine(const String &raw, bool rememberLine = true) {
   if (startsWithNoCase(line, "LOCALE ")) {
     return keyboard_locale::setLocaleByName(trimLine(line.substring(7)));
   }
-  if (startsWithNoCase(line, "USBMODE ")) {
-    String mode = trimLine(line.substring(8));
-    mode.toUpperCase();
-    if (mode == "BOOT" || mode == "NORMAL") {
-      settings::setUsbMode(mode);
-      settings::save();
-      script_log::info("USB mode set to " + mode + " (reboot pending after script)");
-      duckscript::scheduleRestart();
-      return true;
-    }
-    script_log::error("Invalid USBMODE: " + mode + " (use BOOT or NORMAL)");
-    return false;
-  }
   if (startsWithNoCase(line, "LED ")) {
     if (settings::getDisableLed()) return true;
     String rest = trimLine(line.substring(4));
@@ -199,6 +288,12 @@ bool execLine(const String &raw, bool rememberLine = true) {
   }
   if (startsWithNoCase(line, "ATTACKMODE ")) {
     return attackmode::applyFromString(trimLine(line.substring(11)));
+  }
+  if (startsWithNoCase(line, "MOUSE ")) {
+    if (!execMouseLine(line.substring(6))) return false;
+    if (rememberLine) lastExecutableLine = line;
+    if (defaultDelayMs > 0) delay(defaultDelayMs);
+    return true;
   }
   if (startsWithNoCase(line, "KEYCODE ")) {
     if (!execKeycodeLine(line.substring(8))) return false;

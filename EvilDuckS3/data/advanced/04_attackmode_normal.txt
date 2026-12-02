@@ -1,0 +1,3 @@
+REM Enable HID + USB mass storage (works in NORMAL USB mode only)
+ATTACKMODE HID STORAGE
+DELAY 500

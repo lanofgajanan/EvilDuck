@@ -1,0 +1,4 @@
+REM Keyboard locale example (German QWERTZ)
+LOCALE DE
+STRING yz YZ
+LOCALE US

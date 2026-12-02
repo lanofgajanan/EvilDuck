@@ -1,0 +1,7 @@
+REM Windows — opens Rick Astley in default browser (no PowerShell/AMSI)
+DEFAULTDELAY 60
+DELAY 800
+GUI r
+DELAY 400
+STRING https://youtu.be/dQw4w9WgXcQ
+ENTER

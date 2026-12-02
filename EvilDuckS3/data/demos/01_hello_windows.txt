@@ -1,9 +1,9 @@
-REM Opens Notepad and types a message (Windows)
-DEFAULTDELAY 100
+REM Open Notepad (Windows) and type a quick HID test
+DEFAULTDELAY 80
 GUI r
-DELAY 600
+DELAY 400
 STRING notepad
 ENTER
-DELAY 800
+DELAY 600
 STRING Hello from EvilDuck S3!
 ENTER

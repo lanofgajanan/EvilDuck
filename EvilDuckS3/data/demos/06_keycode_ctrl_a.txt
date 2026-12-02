@@ -1,0 +1,2 @@
+REM Raw USB HID KEYCODE example (0x01=LeftCtrl, 0x04=A)
+KEYCODE 0x01 0x04

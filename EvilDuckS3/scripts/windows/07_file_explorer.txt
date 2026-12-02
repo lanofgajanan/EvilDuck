@@ -1,3 +1,2 @@
-REM Open File Explorer (Win+E)
-DEFAULTDELAY 80
+REM Windows — open File Explorer
 GUI e

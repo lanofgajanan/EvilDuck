@@ -1,0 +1,6 @@
+REM Linux — open terminal and print OS/CPU/IP summary
+DEFAULTDELAY 80
+CTRL ALT t
+DELAY 700
+STRING uname -a; lscpu | head -n 8; ip -br a
+ENTER
