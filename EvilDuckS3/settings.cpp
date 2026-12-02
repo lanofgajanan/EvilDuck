@@ -51,6 +51,9 @@ void load() {
   if (ap_ssid.length() == 0) ap_ssid = WIFI_SSID;
   if (ap_password.length() < 8) ap_password = WIFI_PASSWORD;
   if (ap_channel < 1 || ap_channel > 13) ap_channel = 1;
+
+  if (autorun_enabled) setAutorun(autorun_script_name);
+  else autorun_script_name = "";
 }
 
 void save() {
@@ -101,7 +104,7 @@ void setAutorun(const String &scriptName) {
   s.trim();
   if (s.equalsIgnoreCase("off") || s.equalsIgnoreCase("none") ||
       s.equalsIgnoreCase("disable") || s.equalsIgnoreCase("disabled") ||
-      s.equalsIgnoreCase("clear") || s == """" || s == "''") {
+      s.equalsIgnoreCase("clear") || s == "\"\"" || s == "''") {
     s = "";
   }
   autorun_script_name = s;

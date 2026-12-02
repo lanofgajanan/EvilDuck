@@ -157,6 +157,23 @@ static void handleDeleteScript(AsyncWebServerRequest *req) {
     req->send(500, "text/plain", "Delete failed");
     return;
   }
+  String curAutorun = settings::getAutorun();
+  if (curAutorun.length() > 0) {
+    bool sameScript = curAutorun.equalsIgnoreCase(filename) ||
+                      curAutorun.equalsIgnoreCase(ref.display) ||
+                      curAutorun.equalsIgnoreCase(ref.path);
+    if (!sameScript && ref.volume == storage::Volume::SPIFFS &&
+        curAutorun.indexOf(':') < 0 && curAutorun.indexOf('/') < 0 &&
+        ref.path.endsWith("/" + curAutorun)) {
+      storage::Ref tmp;
+      sameScript = !storage::resolveScript(curAutorun, tmp);
+    }
+    if (sameScript) {
+      settings::setAutorun("");
+      settings::save();
+      debug::info("Cleared autorun because deleted script was active target");
+    }
+  }
   req->send(200, "text/plain", "Deleted");
 }
 
@@ -251,7 +268,7 @@ static void handleSaveSettings(AsyncWebServerRequest *req) {
     scriptName.trim();
     if (scriptName.equalsIgnoreCase("off") || scriptName.equalsIgnoreCase("none") ||
         scriptName.equalsIgnoreCase("disable") || scriptName.equalsIgnoreCase("disabled") ||
-        scriptName.equalsIgnoreCase("clear") || scriptName == """" || scriptName == "''") {
+        scriptName.equalsIgnoreCase("clear") || scriptName == "\"\"" || scriptName == "''") {
       scriptName = "";
     }
     if (scriptName.length() && !isSafeScriptName(scriptName)) {

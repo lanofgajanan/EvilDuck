@@ -76,7 +76,10 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(
       <div class="cardhead"><h2>Autorun Payload</h2></div>
       <div class="stack">
         <input class="input mono" id="autorun" placeholder="payload.txt (or empty to disable)" />
-        <button class="btn primary" onclick="saveAutorun()">Save Autorun</button>
+        <div class="btn-group">
+          <button class="btn primary" onclick="saveAutorun()">Save Autorun</button>
+          <button class="btn danger small" onclick="disableAutorun()">Disable</button>
+        </div>
       </div>
     </section>
 
@@ -546,7 +549,7 @@ async function refreshStatus(){
     // FIX: Only update autorun input if user is NOT currently typing or focused in it
     const arInput=document.getElementById('autorun');
     if(arInput && !autorunUserEditing && document.activeElement !== arInput){
-      arInput.value = s.autorunScript || '';
+      arInput.value = s.autorunEnabled ? (s.autorunScript || '') : '';
     }
 
     setChip(document.getElementById('chipRunning'), s.running?'Running':'Idle', s.running?'good':'');
@@ -775,6 +778,12 @@ async function delScript(s){
   log(await r.text());
   await loadList();
   refreshStatus();
+}
+
+async function disableAutorun(){
+  const ar=document.getElementById('autorun');
+  if(ar) ar.value='';
+  await saveAutorun();
 }
 
 async function saveAutorun(){

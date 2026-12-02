@@ -56,7 +56,7 @@ void printHelp() {
   out("  help, ram, version, settings, set, reset, status, temp, log");
   out("  usbmode <boot|normal>, reboot");
   out("  run <file.txt>, stop, send <duckscript-line>");
-  out("  autorun <file.txt|off>");
+  out("  autorun [<file.txt>|off]");
   out("  mem, format, ls <path>, cat <file>");
   out("  create <file>, remove <file>, rename <a> <b>");
   out("  write <file> <content>");
@@ -275,12 +275,22 @@ void executeCommand(const String &raw) {
     else out("OK");
     return;
   }
+  if (equalsNoCase(cmd, "autorun")) {
+    out("autorun=" + (settings::autorunEnabled() ? settings::getAutorun() : String("off")));
+    return;
+  }
   if (startsWithNoCase(cmd, "autorun ")) {
     String value = trimLine(cmd.substring(8));
-    if (startsWithNoCase(value, "off")) settings::setAutorun("");
-    else settings::setAutorun(value);
+    if (value.length() == 0 || equalsNoCase(value, "off") ||
+        equalsNoCase(value, "none") || equalsNoCase(value, "clear") ||
+        equalsNoCase(value, "disable") || equalsNoCase(value, "disabled") ||
+        value == "\"\"" || value == "''") {
+      settings::setAutorun("");
+    } else {
+      settings::setAutorun(value);
+    }
     settings::save();
-    out("Autorun saved");
+    out(settings::autorunEnabled() ? ("Autorun set to: " + settings::getAutorun()) : "Autorun disabled");
     return;
   }
 

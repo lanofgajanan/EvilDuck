@@ -1,0 +1,8 @@
+# Arduino / ESP32 build outputs
+EvilDuckS3/build/
+*.bin
+*.elf
+*.map
+*.partitions.bin
+*.bootloader.bin
+build/

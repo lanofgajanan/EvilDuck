@@ -1,3 +1,0 @@
-REM Windows — close active window (use on disposable VM)
-DEFAULTDELAY 100
-ALT F4

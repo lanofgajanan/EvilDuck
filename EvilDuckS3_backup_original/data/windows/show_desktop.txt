@@ -1,5 +1,0 @@
-REM Windows — show desktop (WIN+D)
-DEFAULTDELAY 50
-GUI d
-DELAY 300
-GUI d
