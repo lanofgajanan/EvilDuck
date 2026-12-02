@@ -10,7 +10,9 @@
 #include "class/hid/hid_device.h"
 
 #if defined(CONFIG_NIMBLE_ENABLED)
+#include <host/ble_gap.h>
 #include <host/ble_store.h>
+#include <services/gap/ble_svc_gap.h>
 #endif
 
 namespace {
@@ -35,6 +37,83 @@ static BLECharacteristic *inputAbsMouse = nullptr;
 static bool bleInitialized = false;
 static bool bleActive = false;
 static hid_keyboard_report_t kbReport = {};
+
+uint16_t currentAppearance() {
+  String app = settings::getBleAppearance();
+  if (app == "mouse") return HID_MOUSE;
+  if (app == "combo") return GENERIC_HID;
+  return HID_KEYBOARD;
+}
+
+esp_power_level_t currentTxPower() {
+  String p = settings::getBlePower();
+  if (p == "low") return ESP_PWR_LVL_N3;
+  if (p == "med") return ESP_PWR_LVL_P3;
+  return ESP_PWR_LVL_P9;
+}
+
+#if defined(CONFIG_NIMBLE_ENABLED)
+String formatBleAddr(const ble_addr_t &addr) {
+  char buf[20];
+  snprintf(buf, sizeof(buf), "%02X:%02X:%02X:%02X:%02X:%02X",
+           addr.val[5], addr.val[4], addr.val[3], addr.val[2], addr.val[1], addr.val[0]);
+  return String(buf);
+}
+
+bool parseBleAddr(const String &s, ble_addr_t &out) {
+  int v[6] = {};
+  if (sscanf(s.c_str(), "%x:%x:%x:%x:%x:%x", &v[5], &v[4], &v[3], &v[2], &v[1], &v[0]) != 6) {
+    return false;
+  }
+  for (int i = 0; i < 6; ++i) out.val[i] = static_cast<uint8_t>(v[i] & 0xFF);
+  out.type = BLE_ADDR_PUBLIC;
+  return true;
+}
+#endif
+
+void applyAdvertisingConfig() {
+  if (!bleInitialized) return;
+  String devName = settings::getBleName();
+  if (!devName.length()) devName = "EvilDuck BLE";
+
+  BLEDevice::setPower(currentTxPower(), ESP_BLE_PWR_TYPE_DEFAULT);
+  BLEDevice::setPower(currentTxPower(), ESP_BLE_PWR_TYPE_ADV);
+
+#if defined(CONFIG_NIMBLE_ENABLED)
+  ble_svc_gap_device_name_set(devName.c_str());
+#endif
+
+  BLEAdvertising *adv = BLEDevice::getAdvertising();
+  if (adv->isAdvertising()) adv->stop();
+  adv->setScanResponse(true);
+  adv->setMinPreferred(0x06);
+  adv->setMaxPreferred(0x12);
+
+  BLEAdvertisementData advData;
+  advData.setFlags(ESP_BLE_ADV_FLAG_GEN_DISC | ESP_BLE_ADV_FLAG_BREDR_NOT_SPT);
+  advData.setAppearance(currentAppearance());
+  advData.setCompleteServices(BLEUUID((uint16_t)0x1812));
+
+  if (settings::getBleSwiftPair()) {
+    // Microsoft Swift Pair beacon: Company ID 0x0006, Beacon ID 0x03, Sub-scenario 0x00, RSSI 0x80
+    const char swiftPair[5] = { 0x06, 0x00, 0x03, 0x00, static_cast<char>(0x80) };
+    advData.setManufacturerData(String(swiftPair, 5));
+  }
+
+  size_t used = advData.getPayload().length();
+  if (used + 2 + devName.length() <= 31) {
+    advData.setName(devName);
+  } else if (used + 6 <= 31) {
+    size_t maxShort = 31 - used - 2;
+    advData.setShortName(devName.substring(0, maxShort));
+  }
+
+  BLEAdvertisementData scanData;
+  scanData.setName(devName);
+
+  adv->setAdvertisementData(advData);
+  adv->setScanResponseData(scanData);
+}
 
 class BleServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer *pServer) override {
@@ -105,14 +184,8 @@ void initStackIfNeeded() {
   bleHid->setBatteryLevel(100);
   bleHid->startServices();
 
-  BLEAdvertising *adv = BLEDevice::getAdvertising();
-  adv->setAppearance(HID_KEYBOARD);
-  adv->addServiceUUID(bleHid->hidService()->getUUID());
-  adv->setScanResponse(true);
-  adv->setMinPreferred(0x06);
-  adv->setMaxPreferred(0x12);
-
   bleInitialized = true;
+  applyAdvertisingConfig();
   debug::info("BLE HID initialized as \"" + devName + "\"");
 }
 
@@ -123,7 +196,7 @@ namespace ble_hid {
 void begin() {
   if (!settings::getBleEnabled()) {
     bleActive = false;
-    debug::info("BLE HID disabled in settings");
+    debug::info("BLE HID off by default (enable from Web UI / settings)");
     return;
   }
   initStackIfNeeded();
@@ -137,6 +210,7 @@ void setEnabled(bool on) {
   settings::save();
   if (on) {
     initStackIfNeeded();
+    applyAdvertisingConfig();
     bleActive = true;
     BLEDevice::startAdvertising();
     debug::info("BLE HID enabled & advertising");
@@ -152,6 +226,14 @@ void setEnabled(bool on) {
       }
     }
     debug::info("BLE HID disabled");
+  }
+}
+
+void reconfigure() {
+  if (!bleInitialized) return;
+  applyAdvertisingConfig();
+  if (bleActive) {
+    BLEDevice::startAdvertising();
   }
 }
 
@@ -173,6 +255,29 @@ bool clearBonds() {
 #endif
 }
 
+bool disconnectPeer(uint16_t connHandle) {
+  if (!bleInitialized || !bleServer) return false;
+#if defined(CONFIG_NIMBLE_ENABLED)
+  return bleServer->disconnect(connHandle) == 0;
+#else
+  bleServer->disconnect(connHandle);
+  return true;
+#endif
+}
+
+bool unpairAddress(const String &addrStr) {
+  if (!bleInitialized) initStackIfNeeded();
+#if defined(CONFIG_NIMBLE_ENABLED)
+  ble_addr_t addr;
+  if (!parseBleAddr(addrStr, addr)) return false;
+  if (ble_gap_unpair(&addr) == 0) return true;
+  addr.type = BLE_ADDR_RANDOM;
+  return ble_gap_unpair(&addr) == 0;
+#else
+  return false;
+#endif
+}
+
 bool enabled() {
   return settings::getBleEnabled();
 }
@@ -185,10 +290,60 @@ bool connected() {
   return bleActive && bleInitialized && bleServer != nullptr && bleServer->getConnectedCount() > 0;
 }
 
+uint32_t connectedCount() {
+  if (!bleInitialized || !bleServer) return 0;
+  return bleServer->getConnectedCount();
+}
+
 String stateString() {
   if (!bleActive) return "Off";
   if (connected()) return "Connected";
   return "Advertising";
+}
+
+String peersJson() {
+  String j = "[";
+#if defined(CONFIG_NIMBLE_ENABLED)
+  if (bleInitialized && bleServer) {
+    auto peers = bleServer->getPeerDevices(false);
+    bool first = true;
+    for (auto &kv : peers) {
+      struct ble_gap_conn_desc desc;
+      if (ble_gap_conn_find(kv.first, &desc) != 0) continue;
+      int8_t rssi = 0;
+      bool hasRssi = (ble_gap_conn_rssi(kv.first, &rssi) == 0);
+      if (!first) j += ",";
+      first = false;
+      j += "{";
+      j += "\"handle\":" + String(kv.first);
+      j += ",\"addr\":\"" + formatBleAddr(desc.peer_id_addr) + "\"";
+      j += ",\"rssi\":" + String(hasRssi ? rssi : 0);
+      j += ",\"encrypted\":" + String(desc.sec_state.encrypted ? "true" : "false");
+      j += ",\"bonded\":" + String(desc.sec_state.bonded ? "true" : "false");
+      j += "}";
+    }
+  }
+#endif
+  j += "]";
+  return j;
+}
+
+String bondedJson() {
+  String j = "[";
+#if defined(CONFIG_NIMBLE_ENABLED)
+  if (bleInitialized) {
+    ble_addr_t addrs[8];
+    int count = 0;
+    if (ble_store_util_bonded_peers(addrs, &count, 8) == 0) {
+      for (int i = 0; i < count; ++i) {
+        if (i > 0) j += ",";
+        j += "\"" + formatBleAddr(addrs[i]) + "\"";
+      }
+    }
+  }
+#endif
+  j += "]";
+  return j;
 }
 
 void sendKeyboardReport(uint8_t modifiers, const uint8_t *keys, uint8_t keyCount) {

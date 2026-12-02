@@ -31,7 +31,13 @@ namespace hid_backend {
   void pressArrowLeft();
   void pressArrowRight();
 
-  // Mouse HID (active in NORMAL mode only; disabled in strict BOOT mode)
+  // USB link state
+  bool usbConnected();
+  bool usbMounted();
+  bool usbSuspended();
+  bool usbReady();
+
+  // Mouse HID (active in NORMAL mode or when BLE is connected)
   bool mouseAvailable();
   void mouseMove(int16_t dx, int16_t dy, int8_t wheel = 0, int8_t pan = 0);
   void mouseMoveAbs(int16_t x, int16_t y, int8_t wheel = 0, int8_t pan = 0);

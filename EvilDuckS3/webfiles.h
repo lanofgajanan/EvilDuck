@@ -18,6 +18,7 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(
     </div>
     <nav class="nav">
       <a class="navlink active" href="/index.html">Dashboard</a>
+      <a class="navlink" href="/devices.html">Devices</a>
       <a class="navlink" href="/settings.html">Settings</a>
       <a class="navlink" href="/terminal.html">Terminal</a>
     </nav>
@@ -53,7 +54,8 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(
         <div class="k">Bluetooth HID</div>
         <div class="v mono" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
           <span id="bleVal">—</span>
-          <button id="btnToggleBle" class="btn small" onclick="toggleBle()">Toggle BLE</button>
+          <button id="btnToggleBle" class="btn small" onclick="toggleBle()">Enable BLE</button>
+          <a class="btn small ghost" href="/devices.html">Devices</a>
           <button class="btn small ghost" onclick="clearBleBonds()">Clear Pairings</button>
         </div>
         <div class="k">Autorun Payload</div><div class="v mono" id="autorunVal">—</div>
@@ -241,6 +243,8 @@ static const char SETTINGS_HTML[] PROGMEM = R"rawliteral(
     </div>
     <nav class="nav">
       <a class="navlink" href="/index.html">Dashboard</a>
+      <a class="navlink" href="/devices.html">Devices</a>
+      <a class="navlink active" href="/settings.html">Settings</a>
       <a class="navlink" href="/terminal.html">Terminal</a>
     </nav>
   </header>
@@ -274,17 +278,52 @@ static const char SETTINGS_HTML[] PROGMEM = R"rawliteral(
           <span class="label"><input type="checkbox" id="wifi_enabled" checked /> Wi-Fi AP Enabled</span>
           <span class="hint">Uncheck to disable Wi-Fi radio on boot.</span>
         </label>
-        <label class="field">
-          <span class="label"><input type="checkbox" id="ble_enabled" checked /> Bluetooth HID Enabled</span>
-          <span class="hint">Advertises as a wireless BLE Keyboard + Mouse for laptops.</span>
-        </label>
-        <label class="field">
-          <span class="label">Bluetooth Device Name (reboot to apply)</span>
-          <input class="input" id="ble_name" maxlength="24" autocomplete="off" />
-        </label>
         <div style="margin-top:6px; display:flex; gap:8px;">
           <button class="btn primary small" onclick="saveSettings()">Save Settings</button>
           <button class="btn ghost small" onclick="loadSettings()">Reload</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card span2">
+      <div class="cardhead">
+        <h2>Bluetooth HID</h2>
+        <a class="btn ghost small" href="/devices.html">Connected Devices</a>
+      </div>
+      <div class="stack">
+        <label class="field">
+          <span class="label"><input type="checkbox" id="ble_enabled" /> Bluetooth HID Enabled</span>
+          <span class="hint">Off by default on boot. Turn on here, from the Dashboard, or in Devices to start advertising.</span>
+        </label>
+        <label class="field">
+          <span class="label">Bluetooth Device Name</span>
+          <input class="input" id="ble_name" maxlength="24" autocomplete="off" />
+          <span class="hint">Shown in Windows/macOS/Android Bluetooth scanner (1–24 chars). Applies live when saved.</span>
+        </label>
+        <label class="field">
+          <span class="label">HID Device Appearance</span>
+          <select class="input" id="ble_appearance">
+            <option value="keyboard">Keyboard (0x03C1)</option>
+            <option value="mouse">Mouse (0x03C2)</option>
+            <option value="combo">Keyboard + Mouse Combo (0x03C0)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="label"><input type="checkbox" id="ble_swift_pair" checked /> Windows Swift Pair Pop-up</span>
+          <span class="hint">Broadcasts the Microsoft Swift Pair beacon so Windows 10/11 pops up a Connect notification when Bluetooth turns on.</span>
+        </label>
+        <label class="field">
+          <span class="label">Bluetooth TX Power</span>
+          <select class="input" id="ble_power">
+            <option value="low">Low (-3 dBm) - Short Range / Coolest</option>
+            <option value="med">Medium (+3 dBm) - Balanced</option>
+            <option value="high">High (+9 dBm) - Maximum Range</option>
+          </select>
+        </label>
+        <div style="margin-top:6px; display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn primary small" onclick="saveSettings()">Save Bluetooth Settings</button>
+          <button class="btn ghost small" onclick="loadSettings()">Reload</button>
+          <button class="btn danger small" onclick="clearBleBonds()">Clear Pairings</button>
         </div>
       </div>
     </section>
@@ -346,7 +385,9 @@ static const char TERMINAL_HTML[] PROGMEM = R"rawliteral(
     </div>
     <nav class="nav">
       <a class="navlink" href="/index.html">Dashboard</a>
+      <a class="navlink" href="/devices.html">Devices</a>
       <a class="navlink" href="/settings.html">Settings</a>
+      <a class="navlink active" href="/terminal.html">Terminal</a>
     </nav>
   </header>
 
@@ -635,7 +676,7 @@ let scriptsCache=[];
 let autorunUserEditing=false;
 let mouseOk=false;
 let holdLeft=false;
-let bleOn=true;
+let bleOn=false;
 
 function setChip(el, text, cls){
   if(!el) return;
@@ -1154,8 +1195,11 @@ async function loadSettings(){
   }
   if(document.getElementById('wifi_power')) document.getElementById('wifi_power').value = s.wifi_power || 'med';
   if(document.getElementById('wifi_enabled')) document.getElementById('wifi_enabled').checked = s.wifi_enabled !== false;
-  if(document.getElementById('ble_enabled')) document.getElementById('ble_enabled').checked = s.ble_enabled !== false;
+  if(document.getElementById('ble_enabled')) document.getElementById('ble_enabled').checked = !!s.ble_enabled;
   if(document.getElementById('ble_name')) document.getElementById('ble_name').value = s.ble_name || 'EvilDuck BLE';
+  if(document.getElementById('ble_swift_pair')) document.getElementById('ble_swift_pair').checked = s.ble_swift_pair !== false;
+  if(document.getElementById('ble_appearance')) document.getElementById('ble_appearance').value = s.ble_appearance || 'keyboard';
+  if(document.getElementById('ble_power')) document.getElementById('ble_power').value = s.ble_power || 'high';
   if(document.getElementById('led_color')) document.getElementById('led_color').value=s.led_color||'#00FF88';
   if(document.getElementById('web_password')) document.getElementById('web_password').value=s.web_password||'';
   if(document.getElementById('autorun_delay_min')) document.getElementById('autorun_delay_min').value=s.autorun_delay_min||0;
@@ -1174,6 +1218,9 @@ async function saveSettings(){
   if(document.getElementById('wifi_enabled')) fd.append('wifi_enabled',document.getElementById('wifi_enabled').checked?'1':'0');
   if(document.getElementById('ble_enabled')) fd.append('ble_enabled',document.getElementById('ble_enabled').checked?'1':'0');
   if(document.getElementById('ble_name')) fd.append('ble_name',document.getElementById('ble_name').value.trim());
+  if(document.getElementById('ble_swift_pair')) fd.append('ble_swift_pair',document.getElementById('ble_swift_pair').checked?'1':'0');
+  if(document.getElementById('ble_appearance')) fd.append('ble_appearance',document.getElementById('ble_appearance').value);
+  if(document.getElementById('ble_power')) fd.append('ble_power',document.getElementById('ble_power').value);
   if(document.getElementById('led_color')) fd.append('led_color',document.getElementById('led_color').value);
   if(document.getElementById('web_password')) fd.append('web_password',document.getElementById('web_password').value);
   if(document.getElementById('autorun_delay_min')) fd.append('autorun_delay_min',document.getElementById('autorun_delay_min').value);
@@ -1214,6 +1261,17 @@ async function applyLedColor(){
     log('LED color error: '+(e?.message||String(e)));
   }
 }
+async function clearBleBonds(){
+  if(!confirm('Clear all saved Bluetooth pairings?')) return;
+  const fd=new FormData();
+  fd.append('act','clear');
+  try{
+    const r=await fetch('/ble',{method:'POST',body:fd,headers:duckHeaders()});
+    log(await r.text());
+  }catch(e){
+    log('Clear BLE error: '+(e?.message||String(e)));
+  }
+}
 loadSettings();
 const ledColorEl=document.getElementById('led_color');
 if(ledColorEl){
@@ -1230,4 +1288,272 @@ document.getElementById('host').textContent=location.host;
 function clearOut(){out.textContent='';}
 function sendCmd(){if(!cmd.value.trim())return;ws.send(cmd.value);cmd.value='';}
 cmd.addEventListener('keydown',e=>{if(e.key==='Enter')sendCmd();});
+)rawliteral";
+
+static const char DEVICES_HTML[] PROGMEM = R"rawliteral(
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>EvilDuck Connected Devices</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>🦆</span>
+      <span>Connected Devices</span>
+    </div>
+    <nav class="nav">
+      <a class="navlink" href="/index.html">Dashboard</a>
+      <a class="navlink active" href="/devices.html">Devices</a>
+      <a class="navlink" href="/settings.html">Settings</a>
+      <a class="navlink" href="/terminal.html">Terminal</a>
+    </nav>
+  </header>
+
+  <main class="grid">
+    <section class="card span2">
+      <div class="cardhead">
+        <h2>USB Host Connection</h2>
+        <div class="btn-group">
+          <span id="usbChip" class="chip">Checking…</span>
+          <button class="btn ghost small" onclick="refreshDevices()">Refresh</button>
+        </div>
+      </div>
+      <div class="kv">
+        <div class="k">Link State</div><div class="v mono" id="usbState">—</div>
+        <div class="k">USB Mode</div>
+        <div class="v mono" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span id="usbMode">—</span>
+          <button id="btnUsbToggle" class="btn small" onclick="toggleUsbMode()">Switch Mode</button>
+        </div>
+        <div class="k">VID : PID</div><div class="v mono" id="usbVidPid">—</div>
+        <div class="k">Interfaces</div><div class="v mono" id="usbIfaces">—</div>
+        <div class="k">HID Ready</div><div class="v mono" id="usbHidReady">—</div>
+      </div>
+    </section>
+
+    <section class="card span2">
+      <div class="cardhead">
+        <h2>Bluetooth HID Connection</h2>
+        <div class="btn-group">
+          <span id="bleChip" class="chip">Checking…</span>
+          <button id="btnBleToggle" class="btn primary small" onclick="toggleBle()">Enable BLE</button>
+        </div>
+      </div>
+      <div class="kv">
+        <div class="k">Radio State</div><div class="v mono" id="bleState">—</div>
+        <div class="k">Broadcast Name</div>
+        <div class="v" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <input class="input mono" id="bleRenameInput" maxlength="24" style="max-width:240px;" autocomplete="off" />
+          <button class="btn primary small" onclick="renameBle()">Rename</button>
+        </div>
+        <div class="k">Profile / Beacon</div><div class="v mono" id="bleMeta">—</div>
+      </div>
+      <div class="stack" style="margin-top:10px;">
+        <div class="cardhead" style="margin-bottom:4px;">
+          <h2>Active Bluetooth Peers</h2>
+          <button class="btn danger small" onclick="clearBleBonds()">Clear All Pairings</button>
+        </div>
+        <ul id="blePeers" class="list"></ul>
+      </div>
+      <div class="stack" style="margin-top:12px;">
+        <div class="cardhead" style="margin-bottom:4px;">
+          <h2>Saved Bonded Devices</h2>
+          <a class="btn ghost small" href="/settings.html">BLE Settings</a>
+        </div>
+        <ul id="bleBonded" class="list"></ul>
+      </div>
+    </section>
+
+    <section class="card span2">
+      <div class="cardhead"><h2>Activity Log</h2><button class="btn ghost small" onclick="clearLog()">Clear</button></div>
+      <pre id="log" class="log"></pre>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <a href="/index.html">Back to Dashboard</a>
+  </footer>
+  <script src="/devices.js"></script>
+</body>
+</html>
+)rawliteral";
+
+static const char DEVICES_JS[] PROGMEM = R"rawliteral(
+const log=(m)=>{const e=document.getElementById('log');if(e){e.textContent+=m+"\n";e.scrollTop=e.scrollHeight;}};
+const clearLog=()=>{const e=document.getElementById('log');if(e)e.textContent='';};
+let bleOn=false;
+let curUsbMode='NORMAL';
+let nameEditing=false;
+
+function duckHeaders(){
+  const pw=sessionStorage.getItem('duckPw')||'';
+  const h={};
+  if(pw) h['X-Duck-Password']=pw;
+  return h;
+}
+function setChip(el,text,cls){
+  if(!el) return;
+  el.className='chip '+(cls||'');
+  el.textContent=text;
+}
+function renderEmpty(ul,msg){
+  ul.innerHTML='';
+  const d=document.createElement('div');
+  d.className='hint';
+  d.textContent=msg;
+  ul.appendChild(d);
+}
+
+async function refreshDevices(){
+  try{
+    const r=await fetch('/devices',{headers:duckHeaders()});
+    if(!r.ok) throw new Error('HTTP '+r.status);
+    const d=await r.json();
+    const u=d.usb||{};
+    curUsbMode=u.mode||'NORMAL';
+    const usbLink=u.suspended?'Suspended':(u.mounted?'Mounted & Ready':(u.connected?'Connected (Enumerating)':'Disconnected / Power-Only'));
+    document.getElementById('usbState').textContent=usbLink;
+    document.getElementById('usbMode').textContent=curUsbMode+(curUsbMode==='BOOT'?' (BIOS Boot)':' (Standard HID)');
+    document.getElementById('btnUsbToggle').textContent='Switch to '+(curUsbMode==='BOOT'?'NORMAL':'BOOT');
+    document.getElementById('usbVidPid').textContent=u.vidPid||'—';
+    document.getElementById('usbIfaces').textContent=u.interfaces||'—';
+    document.getElementById('usbHidReady').textContent=(u.hidReady?'Keyboard Ready':'Keyboard Not Ready')+' | Mouse: '+(u.mouseAvailable?'Available':'Disabled in BOOT');
+    setChip(document.getElementById('usbChip'), u.mounted?'USB Mounted':(u.connected?'USB Linked':'USB Offline'), u.mounted?'good':(u.connected?'warn':''));
+
+    const b=d.ble||{};
+    bleOn=!!b.enabled;
+    setChip(document.getElementById('bleChip'), 'BLE: '+(b.state||'Off'), b.connected?'good':(bleOn?'warn':''));
+    document.getElementById('btnBleToggle').textContent=bleOn?'Disable BLE':'Enable BLE';
+    document.getElementById('bleState').textContent=(b.state||'Off')+' ('+(b.connectedCount||0)+' connected)';
+    document.getElementById('bleMeta').textContent='Swift Pair: '+(b.swiftPair?'ON':'OFF')+' | Appearance: '+(b.appearance||'keyboard')+' | TX: '+(b.power||'high');
+
+    const rn=document.getElementById('bleRenameInput');
+    if(rn && !nameEditing && document.activeElement!==rn){
+      rn.value=b.name||'EvilDuck BLE';
+    }
+
+    const peersUl=document.getElementById('blePeers');
+    const peers=Array.isArray(b.peers)?b.peers:[];
+    if(!peers.length){
+      renderEmpty(peersUl, bleOn?'No active Bluetooth hosts connected yet. Select "'+(b.name||'EvilDuck BLE')+'" on your PC or accept Swift Pair pop-up.':'Bluetooth is Off. Click "Enable BLE" above to start advertising.');
+    }else{
+      peersUl.innerHTML='';
+      peers.forEach(p=>{
+        const li=document.createElement('li');
+        li.className='li';
+        const info=document.createElement('span');
+        info.className='mono li-name';
+        const rssi=(p.rssi!==undefined && p.rssi!==127)?` | RSSI ${p.rssi} dBm`:'';
+        const sec=(p.encrypted?'Encrypted':'Unencrypted')+(p.bonded?' / Bonded':'');
+        info.textContent=`${p.addr||'?'} (h=${p.handle}) | ${sec}${rssi}`;
+        const btn=document.createElement('button');
+        btn.className='btn danger small';
+        btn.textContent='Disconnect';
+        btn.onclick=()=>disconnectPeer(p.handle, p.addr);
+        li.append(info, btn);
+        peersUl.appendChild(li);
+      });
+    }
+
+    const bondUl=document.getElementById('bleBonded');
+    const bonded=Array.isArray(b.bonded)?b.bonded:[];
+    if(!bonded.length){
+      renderEmpty(bondUl, b.initialized?'No saved Bluetooth pairings.':'Turn Bluetooth ON to view or manage saved pairings.');
+    }else{
+      bondUl.innerHTML='';
+      bonded.forEach(addr=>{
+        const li=document.createElement('li');
+        li.className='li';
+        const info=document.createElement('span');
+        info.className='mono li-name';
+        info.textContent=addr;
+        const btn=document.createElement('button');
+        btn.className='btn ghost small';
+        btn.textContent='Unpair';
+        btn.onclick=()=>unpairAddr(addr);
+        li.append(info, btn);
+        bondUl.appendChild(li);
+      });
+    }
+  }catch(e){
+    setChip(document.getElementById('usbChip'),'Offline','bad');
+    setChip(document.getElementById('bleChip'),'Offline','bad');
+  }
+}
+
+async function toggleUsbMode(){
+  const target=curUsbMode==='BOOT'?'NORMAL':'BOOT';
+  if(!confirm(`Switch USB Keyboard to ${target} mode?\n\nThe device will save and immediately REBOOT.`)) return;
+  try{
+    const r=await fetch(`/usbmode?mode=${target}`,{method:'POST',headers:duckHeaders()});
+    log(await r.text());
+  }catch(e){log('USB switch error: '+e);}
+}
+async function toggleBle(){
+  const fd=new FormData();
+  fd.append('act', bleOn?'off':'on');
+  try{
+    const r=await fetch('/ble',{method:'POST',body:fd,headers:duckHeaders()});
+    log(await r.text());
+    refreshDevices();
+  }catch(e){log('BLE toggle error: '+e);}
+}
+async function renameBle(){
+  const rn=document.getElementById('bleRenameInput');
+  const val=rn?rn.value.trim():'';
+  if(!val || val.length>24){ log('Enter a BLE name (1-24 chars).'); return; }
+  const fd=new FormData();
+  fd.append('act','rename');
+  fd.append('name',val);
+  try{
+    const r=await fetch('/ble',{method:'POST',body:fd,headers:duckHeaders()});
+    log(await r.text());
+    nameEditing=false;
+    refreshDevices();
+  }catch(e){log('Rename error: '+e);}
+}
+async function disconnectPeer(handle, addr){
+  const fd=new FormData();
+  fd.append('act','disconnect');
+  fd.append('handle', String(handle));
+  try{
+    const r=await fetch('/ble',{method:'POST',body:fd,headers:duckHeaders()});
+    log((r.ok?'Disconnected ':'Error ')+(addr||handle)+': '+(await r.text()));
+    refreshDevices();
+  }catch(e){log('Disconnect error: '+e);}
+}
+async function unpairAddr(addr){
+  if(!confirm(`Forget pairing for ${addr}?`)) return;
+  const fd=new FormData();
+  fd.append('act','unpair');
+  fd.append('addr', addr);
+  try{
+    const r=await fetch('/ble',{method:'POST',body:fd,headers:duckHeaders()});
+    log(await r.text());
+    refreshDevices();
+  }catch(e){log('Unpair error: '+e);}
+}
+async function clearBleBonds(){
+  if(!confirm('Clear all saved Bluetooth pairings?')) return;
+  const fd=new FormData();
+  fd.append('act','clear');
+  try{
+    const r=await fetch('/ble',{method:'POST',body:fd,headers:duckHeaders()});
+    log(await r.text());
+    refreshDevices();
+  }catch(e){log('Clear BLE error: '+e);}
+}
+
+const rnEl=document.getElementById('bleRenameInput');
+if(rnEl){
+  rnEl.addEventListener('focus',()=>{nameEditing=true;});
+  rnEl.addEventListener('blur',()=>{nameEditing=false;});
+  rnEl.addEventListener('keydown',e=>{if(e.key==='Enter')renameBle();});
+}
+refreshDevices();
+setInterval(refreshDevices,2500);
 )rawliteral";

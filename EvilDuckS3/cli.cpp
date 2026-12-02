@@ -12,6 +12,7 @@
 #include "led.h"
 #include "webserver.h"
 #include "ble_hid.h"
+#include "hid_backend.h"
 #include <WiFi.h>
 
 namespace {
@@ -54,8 +55,8 @@ void serialOut(const char *s) { Serial.println(s); }
 
 void printHelp() {
   out("CLI commands:");
-  out("  help, ram, version, settings, set, reset, status, temp, log");
-  out("  usbmode <boot|normal>, ble <on|off|clear|status>, reboot");
+  out("  help, ram, version, settings, set, reset, status, devices, temp, log");
+  out("  usbmode <boot|normal>, ble <on|off|rename <n>|clear|status>, reboot");
   out("  run <file.txt>, stop, send <duckscript-line>");
   out("  mouse <move dx dy | goto x y | click [left|right|middle] | scroll n>");
   out("  autorun [<file.txt>|off]");
@@ -104,6 +105,9 @@ void executeCommand(const String &raw) {
     s += "wifi_enabled=" + String(settings::getWifiEnabled() ? 1 : 0) + "\n";
     s += "ble_enabled=" + String(settings::getBleEnabled() ? 1 : 0) + "\n";
     s += "ble_name=" + settings::getBleName() + "\n";
+    s += "ble_swift_pair=" + String(settings::getBleSwiftPair() ? 1 : 0) + "\n";
+    s += "ble_appearance=" + settings::getBleAppearance() + "\n";
+    s += "ble_power=" + settings::getBlePower() + "\n";
     out(s);
     return;
   }
@@ -133,9 +137,30 @@ void executeCommand(const String &raw) {
       out("BLE HID disabled");
     } else if (equalsNoCase(rest, "clear")) {
       out(ble_hid::clearBonds() ? "BLE pairings cleared" : "BLE clear failed");
+    } else if (startsWithNoCase(rest, "rename ")) {
+      String n = trimLine(rest.substring(7));
+      if (!n.length() || n.length() > 24) {
+        out("Invalid BLE name (1-24 chars)");
+      } else {
+        settings::setBleName(n);
+        settings::save();
+        ble_hid::reconfigure();
+        out("BLE name set to \"" + settings::getBleName() + "\"");
+      }
     } else {
-      out("Usage: ble <on|off|clear|status>");
+      out("Usage: ble <on|off|rename <name>|clear|status>");
     }
+    return;
+  }
+  if (equalsNoCase(cmd, "devices")) {
+    out("USB: mode=" + settings::getUsbMode() +
+        ", mounted=" + String(hid_backend::usbMounted() ? 1 : 0) +
+        ", connected=" + String(hid_backend::usbConnected() ? 1 : 0) +
+        ", hid_ready=" + String(hid_backend::usbReady() ? 1 : 0));
+    out("BLE: state=" + ble_hid::stateString() +
+        ", name=\"" + settings::getBleName() + "\"" +
+        ", peers=" + ble_hid::peersJson() +
+        ", bonded=" + ble_hid::bondedJson());
     return;
   }
   if (startsWithNoCase(cmd, "reboot") || startsWithNoCase(cmd, "restart")) {
@@ -204,7 +229,17 @@ void executeCommand(const String &raw) {
       ble_hid::setEnabled(en);
     } else if (name == "ble_name") {
       settings::setBleName(value);
-      out("> set \"ble_name\" to \"" + settings::getBleName() + "\" (reboot to advertise new name)");
+      ble_hid::reconfigure();
+      out("> set \"ble_name\" to \"" + settings::getBleName() + "\"");
+    } else if (name == "ble_swift_pair") {
+      settings::setBleSwiftPair(value == "1" || equalsNoCase(value, "on") || equalsNoCase(value, "true"));
+      ble_hid::reconfigure();
+    } else if (name == "ble_appearance") {
+      settings::setBleAppearance(value);
+      ble_hid::reconfigure();
+    } else if (name == "ble_power") {
+      settings::setBlePower(value);
+      ble_hid::reconfigure();
     }
     else if (name == "autorun_delay_min") {
       uint16_t maxv = settings::getAutorunDelayMax();

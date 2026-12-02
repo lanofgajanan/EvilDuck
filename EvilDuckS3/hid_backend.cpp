@@ -6,6 +6,7 @@
 #include "USB.h"
 #include "USBHID.h"
 #include "USBHIDKeyboard.h"
+#include "tusb.h"
 #include "class/hid/hid_device.h"
 #include "usb_msc.h"
 
@@ -428,6 +429,22 @@ void pressArrowUp() { pressKeycode(HID_UP, 0); }
 void pressArrowDown() { pressKeycode(HID_DOWN, 0); }
 void pressArrowLeft() { pressKeycode(HID_LEFT, 0); }
 void pressArrowRight() { pressKeycode(HID_RIGHT, 0); }
+
+bool usbConnected() {
+  return tud_connected();
+}
+
+bool usbMounted() {
+  return tud_mounted();
+}
+
+bool usbSuspended() {
+  return tud_suspended();
+}
+
+bool usbReady() {
+  return usbHidReady();
+}
 
 bool mouseAvailable() {
   return (!isBootMode && pRelMouse != nullptr && pAbsMouse != nullptr) || bleReady();

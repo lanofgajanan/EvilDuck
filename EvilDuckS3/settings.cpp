@@ -22,8 +22,11 @@ static uint16_t autorun_delay_max = 0;
 static uint8_t wifi_power = 78; // 19.5 dBm default (WIFI_POWER_19_5dBm)
 static bool wifi_enabled = true;
 static String usb_mode = "BOOT"; // Default to BOOT mode (strict BIOS boot keyboard)
-static bool ble_enabled = true;
+static bool ble_enabled = false;
 static String ble_name = "EvilDuck BLE";
+static bool ble_swift_pair = true;
+static String ble_appearance = "keyboard";
+static String ble_power = "high";
 
 namespace settings {
 
@@ -48,11 +51,31 @@ void load() {
   usb_mode = prefs.getString("usb_mode", "BOOT");
   usb_mode.toUpperCase();
   if (usb_mode != "NORMAL") usb_mode = "BOOT";
-  ble_enabled = prefs.getBool("ble_en", true);
+  ble_enabled = prefs.getBool("ble_en", false);
+  if (!prefs.getBool("ble_def_off", false)) {
+    ble_enabled = false;
+  }
   ble_name = prefs.getString("ble_name", "EvilDuck BLE");
   ble_name.trim();
   if (ble_name.length() == 0) ble_name = "EvilDuck BLE";
+  ble_swift_pair = prefs.getBool("ble_swift", true);
+  ble_appearance = prefs.getString("ble_app", "keyboard");
+  ble_appearance.toLowerCase();
+  if (ble_appearance != "mouse" && ble_appearance != "combo") ble_appearance = "keyboard";
+  ble_power = prefs.getString("ble_pwr", "high");
+  ble_power.toLowerCase();
+  if (ble_power != "low" && ble_power != "med") ble_power = "high";
   prefs.end();
+
+  if (!prefs.begin("duck", false)) {
+    // ignore if NVS read-only
+  } else {
+    if (!prefs.getBool("ble_def_off", false)) {
+      prefs.putBool("ble_def_off", true);
+      prefs.putBool("ble_en", false);
+    }
+    prefs.end();
+  }
 
   if (ap_ssid.length() == 0) ap_ssid = WIFI_SSID;
   if (ap_password.length() < 8) ap_password = WIFI_PASSWORD;
@@ -81,7 +104,11 @@ void save() {
   prefs.putBool("wifi_en", wifi_enabled);
   prefs.putString("usb_mode", usb_mode);
   prefs.putBool("ble_en", ble_enabled);
+  prefs.putBool("ble_def_off", true);
   prefs.putString("ble_name", ble_name);
+  prefs.putBool("ble_swift", ble_swift_pair);
+  prefs.putString("ble_app", ble_appearance);
+  prefs.putString("ble_pwr", ble_power);
   prefs.end();
 }
 
@@ -102,8 +129,11 @@ void reset() {
   wifi_power = 78;
   wifi_enabled = true;
   usb_mode = "BOOT";
-  ble_enabled = true;
+  ble_enabled = false;
   ble_name = "EvilDuck BLE";
+  ble_swift_pair = true;
+  ble_appearance = "keyboard";
+  ble_power = "high";
   save();
 }
 
@@ -224,6 +254,27 @@ void setBleName(const String &name) {
   String n = name;
   n.trim();
   if (n.length() > 0 && n.length() <= 24) ble_name = n;
+}
+
+bool getBleSwiftPair() { return ble_swift_pair; }
+void setBleSwiftPair(bool on) { ble_swift_pair = on; }
+
+String getBleAppearance() { return ble_appearance; }
+void setBleAppearance(const String &type) {
+  String t = type;
+  t.trim();
+  t.toLowerCase();
+  if (t == "mouse" || t == "combo") ble_appearance = t;
+  else ble_appearance = "keyboard";
+}
+
+String getBlePower() { return ble_power; }
+void setBlePower(const String &level) {
+  String l = level;
+  l.trim();
+  l.toLowerCase();
+  if (l == "low" || l == "med") ble_power = l;
+  else ble_power = "high";
 }
 
 }

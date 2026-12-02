@@ -53,4 +53,10 @@ namespace settings {
   void setBleEnabled(bool on);
   String getBleName();
   void setBleName(const String &name);
+  bool getBleSwiftPair();
+  void setBleSwiftPair(bool on);
+  String getBleAppearance();
+  void setBleAppearance(const String &type);
+  String getBlePower();
+  void setBlePower(const String &level);
 }

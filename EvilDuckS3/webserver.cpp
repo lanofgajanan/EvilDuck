@@ -46,6 +46,27 @@ static void sendAuthRequired(AsyncWebServerRequest *req) {
   req->send(401, "text/plain", "Unauthorized — set X-Duck-Password header or ?pw=");
 }
 
+static String jsonEsc(const String &s) {
+  String out;
+  out.reserve(s.length() + 4);
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '"' || c == '\\') {
+      out += '\\';
+      out += c;
+    } else if (c == '\n') {
+      out += "\\n";
+    } else if (c == '\r') {
+      out += "\\r";
+    } else if (c == '\t') {
+      out += "\\t";
+    } else {
+      out += c;
+    }
+  }
+  return out;
+}
+
 static bool isScriptFile(const String &filename) {
   return filename.endsWith(".txt") || filename.endsWith(".duck");
 }
@@ -308,15 +329,47 @@ static void handleSaveSettings(AsyncWebServerRequest *req) {
   if (req->hasParam("wifi_enabled", true)) {
     settings::setWifiEnabled(req->getParam("wifi_enabled", true)->value() == "1");
   }
-  if (req->hasParam("ble_enabled", true)) {
-    ble_hid::setEnabled(req->getParam("ble_enabled", true)->value() == "1");
-  }
+  bool bleConfigChanged = false;
   if (req->hasParam("ble_name", true)) {
     String bn = req->getParam("ble_name", true)->value();
     bn.trim();
-    if (bn.length() > 0 && bn.length() <= 24) {
-      settings::setBleName(bn);
+    if (!bn.length() || bn.length() > 24) {
+      req->send(400, "text/plain", "Invalid BLE name (1-24 chars)");
+      return;
     }
+    settings::setBleName(bn);
+    bleConfigChanged = true;
+  }
+  if (req->hasParam("ble_swift_pair", true)) {
+    settings::setBleSwiftPair(req->getParam("ble_swift_pair", true)->value() == "1");
+    bleConfigChanged = true;
+  }
+  if (req->hasParam("ble_appearance", true)) {
+    String app = req->getParam("ble_appearance", true)->value();
+    app.trim();
+    app.toLowerCase();
+    if (app != "keyboard" && app != "mouse" && app != "combo") {
+      req->send(400, "text/plain", "Invalid BLE appearance (keyboard/mouse/combo)");
+      return;
+    }
+    settings::setBleAppearance(app);
+    bleConfigChanged = true;
+  }
+  if (req->hasParam("ble_power", true)) {
+    String pwr = req->getParam("ble_power", true)->value();
+    pwr.trim();
+    pwr.toLowerCase();
+    if (pwr != "low" && pwr != "med" && pwr != "medium" && pwr != "high") {
+      req->send(400, "text/plain", "Invalid BLE TX power (low/med/high)");
+      return;
+    }
+    settings::setBlePower(pwr == "medium" ? "med" : pwr);
+    bleConfigChanged = true;
+  }
+  if (req->hasParam("ble_enabled", true)) {
+    ble_hid::setEnabled(req->getParam("ble_enabled", true)->value() == "1");
+  } else if (bleConfigChanged) {
+    ble_hid::reconfigure();
   }
 
   if (req->hasParam("led_color", true)) {
@@ -358,7 +411,10 @@ static void handleGetSettings(AsyncWebServerRequest *req) {
   json += "\"wifi_power\":\"" + settings::getWifiPowerLevel() + "\",";
   json += "\"wifi_enabled\":" + String(settings::getWifiEnabled() ? "true" : "false") + ",";
   json += "\"ble_enabled\":" + String(settings::getBleEnabled() ? "true" : "false") + ",";
-  json += "\"ble_name\":\"" + settings::getBleName() + "\",";
+  json += "\"ble_name\":\"" + jsonEsc(settings::getBleName()) + "\",";
+  json += "\"ble_swift_pair\":" + String(settings::getBleSwiftPair() ? "true" : "false") + ",";
+  json += "\"ble_appearance\":\"" + jsonEsc(settings::getBleAppearance()) + "\",";
+  json += "\"ble_power\":\"" + jsonEsc(settings::getBlePower()) + "\",";
   json += "\"led_color\":\"" + settings::getLedColorHex() + "\",";
   json += "\"web_password\":\"" + settings::getWebPassword() + "\",";
   json += "\"autorun_delay_min\":" + String(settings::getAutorunDelayMin()) + ",";
@@ -479,8 +535,14 @@ static void handleStatus(AsyncWebServerRequest *req) {
   json += ",\"bleState\":\"";
   json += ble_hid::stateString();
   json += "\",\"bleName\":\"";
-  json += settings::getBleName();
-  json += "\"}";
+  json += jsonEsc(settings::getBleName());
+  json += "\",\"bleSwiftPair\":";
+  json += settings::getBleSwiftPair() ? "true" : "false";
+  json += ",\"usbMounted\":";
+  json += hid_backend::usbMounted() ? "true" : "false";
+  json += ",\"usbConnected\":";
+  json += hid_backend::usbConnected() ? "true" : "false";
+  json += "}";
   req->send(200, "application/json", json);
 }
 
@@ -716,7 +778,78 @@ static void handleBle(AsyncWebServerRequest *req) {
     req->send(ok ? 200 : 500, "text/plain", ok ? "BLE pairings cleared" : "BLE clear failed");
     return;
   }
+  if (act == "rename") {
+    String name = getParamAny(req, "name");
+    name.trim();
+    if (!name.length() || name.length() > 24) {
+      req->send(400, "text/plain", "Invalid BLE name (1-24 chars)");
+      return;
+    }
+    settings::setBleName(name);
+    settings::save();
+    ble_hid::reconfigure();
+    req->send(200, "text/plain", "BLE name updated to " + settings::getBleName());
+    return;
+  }
+  if (act == "disconnect") {
+    String hStr = getParamAny(req, "handle");
+    hStr.trim();
+    if (!hStr.length()) {
+      req->send(400, "text/plain", "Missing handle");
+      return;
+    }
+    uint16_t handle = static_cast<uint16_t>(hStr.toInt());
+    bool ok = ble_hid::disconnectPeer(handle);
+    req->send(ok ? 200 : 404, "text/plain", ok ? "Peer disconnected" : "Disconnect failed");
+    return;
+  }
+  if (act == "unpair") {
+    String addr = getParamAny(req, "addr");
+    addr.trim();
+    if (!addr.length()) {
+      req->send(400, "text/plain", "Missing addr");
+      return;
+    }
+    bool ok = ble_hid::unpairAddress(addr);
+    req->send(ok ? 200 : 404, "text/plain", ok ? ("Unpaired " + addr) : ("Failed to unpair " + addr));
+    return;
+  }
   req->send(400, "text/plain", "Invalid BLE action");
+}
+
+static void handleGetDevices(AsyncWebServerRequest *req) {
+  if (!checkAuth(req)) { sendAuthRequired(req); return; }
+  String usbMode = settings::getUsbMode();
+  String usbIfaces = (usbMode == "BOOT")
+                         ? "HID Boot Keyboard (1 interface)"
+                         : (attackmode::storageEnabled() ? "HID Composite + USB Storage" : "HID Composite (Keyboard + Mouse)");
+  String json = "{";
+  json += "\"usb\":{";
+  json += "\"mode\":\"" + jsonEsc(usbMode) + "\",";
+  json += "\"connected\":" + String(hid_backend::usbConnected() ? "true" : "false") + ",";
+  json += "\"mounted\":" + String(hid_backend::usbMounted() ? "true" : "false") + ",";
+  json += "\"suspended\":" + String(hid_backend::usbSuspended() ? "true" : "false") + ",";
+  json += "\"hidReady\":" + String(hid_backend::usbReady() ? "true" : "false") + ",";
+  json += "\"mouseAvailable\":" + String(hid_backend::mouseAvailable() ? "true" : "false") + ",";
+  json += "\"storageActive\":" + String(attackmode::storageEnabled() ? "true" : "false") + ",";
+  json += "\"vidPid\":\"303A:1001\",";
+  json += "\"interfaces\":\"" + usbIfaces + "\"";
+  json += "},";
+  json += "\"ble\":{";
+  json += "\"enabled\":" + String(ble_hid::enabled() ? "true" : "false") + ",";
+  json += "\"initialized\":" + String(ble_hid::initialized() ? "true" : "false") + ",";
+  json += "\"connected\":" + String(ble_hid::connected() ? "true" : "false") + ",";
+  json += "\"connectedCount\":" + String(ble_hid::connectedCount()) + ",";
+  json += "\"state\":\"" + jsonEsc(ble_hid::stateString()) + "\",";
+  json += "\"name\":\"" + jsonEsc(settings::getBleName()) + "\",";
+  json += "\"swiftPair\":" + String(settings::getBleSwiftPair() ? "true" : "false") + ",";
+  json += "\"appearance\":\"" + jsonEsc(settings::getBleAppearance()) + "\",";
+  json += "\"power\":\"" + jsonEsc(settings::getBlePower()) + "\",";
+  json += "\"peers\":" + ble_hid::peersJson() + ",";
+  json += "\"bonded\":" + ble_hid::bondedJson();
+  json += "}";
+  json += "}";
+  req->send(200, "application/json", json);
 }
 
 static void handleSendLine(AsyncWebServerRequest *req) {
@@ -805,6 +938,10 @@ static void handleStatic(AsyncWebServerRequest *req) {
     req->send_P(200, "text/html", TERMINAL_HTML);
     return;
   }
+  if (path == "/devices.html") {
+    req->send_P(200, "text/html", DEVICES_HTML);
+    return;
+  }
   if (path == "/error404.html") {
     req->send_P(404, "text/html", ERROR404_HTML);
     return;
@@ -827,6 +964,10 @@ static void handleStatic(AsyncWebServerRequest *req) {
   }
   if (path == "/terminal.js") {
     req->send_P(200, "application/javascript", TERMINAL_JS);
+    return;
+  }
+  if (path == "/devices.js") {
+    req->send_P(200, "application/javascript", DEVICES_JS);
     return;
   }
   if (SPIFFS.exists(path)) {
@@ -871,6 +1012,7 @@ void begin() {
   server.on("/send", HTTP_POST, handleSendLine);
   server.on("/mouse", HTTP_POST, handleMouse);
   server.on("/ble", HTTP_POST, handleBle);
+  server.on("/devices", HTTP_GET, handleGetDevices);
   server.on("/upload", HTTP_POST,
             [](AsyncWebServerRequest *request) { /* handled in onUpload */ },
             onUpload);

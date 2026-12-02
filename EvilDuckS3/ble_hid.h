@@ -4,12 +4,18 @@
 namespace ble_hid {
   void begin();
   void setEnabled(bool on);
+  void reconfigure();
   bool clearBonds();
+  bool disconnectPeer(uint16_t connHandle);
+  bool unpairAddress(const String &addrStr);
 
   bool enabled();
   bool initialized();
   bool connected();
+  uint32_t connectedCount();
   String stateString();
+  String peersJson();
+  String bondedJson();
 
   void sendKeyboardReport(uint8_t modifiers, const uint8_t *keys, uint8_t keyCount);
   void pressModifier(uint8_t modMask);
