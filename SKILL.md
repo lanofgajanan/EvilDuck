@@ -155,11 +155,11 @@ try {
 ### Arduino CLI Commands
 - **Compile:**
   ```powershell
-  & "C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" compile -b esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=default <SketchDirectory>
+  & "C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" compile -b esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=default,FlashSize=16M,PartitionScheme=default_8MB <SketchDirectory>
   ```
 - **Upload:**
   ```powershell
-  & "C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" upload -p COM5 -b esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=default -v <SketchDirectory>
+  & "C:\Program Files\Arduino IDE\resources\app\lib\backend\resources\arduino-cli.exe" upload -p COM5 -b esp32:esp32:esp32s3:USBMode=default,CDCOnBoot=default,FlashSize=16M,PartitionScheme=default_8MB -v <SketchDirectory>
   ```
 
 ### Windows Case-Insensitivity File Collision Bug

@@ -47,4 +47,10 @@ namespace settings {
   // USB Keyboard Mode (BOOT = BIOS boot protocol, NORMAL = standard HID)
   String getUsbMode();
   void setUsbMode(const String &mode);
+
+  // Bluetooth Low Energy HID (Keyboard + Mouse)
+  bool getBleEnabled();
+  void setBleEnabled(bool on);
+  String getBleName();
+  void setBleName(const String &name);
 }

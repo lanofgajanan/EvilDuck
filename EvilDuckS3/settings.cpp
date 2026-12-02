@@ -22,6 +22,8 @@ static uint16_t autorun_delay_max = 0;
 static uint8_t wifi_power = 78; // 19.5 dBm default (WIFI_POWER_19_5dBm)
 static bool wifi_enabled = true;
 static String usb_mode = "BOOT"; // Default to BOOT mode (strict BIOS boot keyboard)
+static bool ble_enabled = true;
+static String ble_name = "EvilDuck BLE";
 
 namespace settings {
 
@@ -46,6 +48,10 @@ void load() {
   usb_mode = prefs.getString("usb_mode", "BOOT");
   usb_mode.toUpperCase();
   if (usb_mode != "NORMAL") usb_mode = "BOOT";
+  ble_enabled = prefs.getBool("ble_en", true);
+  ble_name = prefs.getString("ble_name", "EvilDuck BLE");
+  ble_name.trim();
+  if (ble_name.length() == 0) ble_name = "EvilDuck BLE";
   prefs.end();
 
   if (ap_ssid.length() == 0) ap_ssid = WIFI_SSID;
@@ -74,6 +80,8 @@ void save() {
   prefs.putUChar("wifi_power", wifi_power);
   prefs.putBool("wifi_en", wifi_enabled);
   prefs.putString("usb_mode", usb_mode);
+  prefs.putBool("ble_en", ble_enabled);
+  prefs.putString("ble_name", ble_name);
   prefs.end();
 }
 
@@ -94,6 +102,8 @@ void reset() {
   wifi_power = 78;
   wifi_enabled = true;
   usb_mode = "BOOT";
+  ble_enabled = true;
+  ble_name = "EvilDuck BLE";
   save();
 }
 
@@ -205,6 +215,15 @@ void setUsbMode(const String &mode) {
   m.trim();
   if (m == "NORMAL") usb_mode = "NORMAL";
   else usb_mode = "BOOT";
+}
+
+bool getBleEnabled() { return ble_enabled; }
+void setBleEnabled(bool on) { ble_enabled = on; }
+String getBleName() { return ble_name; }
+void setBleName(const String &name) {
+  String n = name;
+  n.trim();
+  if (n.length() > 0 && n.length() <= 24) ble_name = n;
 }
 
 }

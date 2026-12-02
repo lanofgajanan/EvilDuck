@@ -1,21 +1,22 @@
 #include "hid_backend.h"
+#include "ble_hid.h"
 #include "debug.h"
+#include "settings.h"
+#include "keyboard_locale.h"
 #include "USB.h"
 #include "USBHID.h"
 #include "USBHIDKeyboard.h"
+#include "class/hid/hid_device.h"
+#include "usb_msc.h"
 
-<<<<<<< Updated upstream
-static USBHID HID;
-static USBHIDKeyboard Keyboard;
-=======
 // BIOS USB polling is slow on older host controllers (e.g. legacy HP BIOS / GRUB).
 // Key presses must be held ~60-100 ms before release, with a ~30 ms gap between keys.
 constexpr uint32_t BOOT_HOLD_MS = 80;
 constexpr uint32_t BOOT_RELEASE_GAP_MS = 30;
 constexpr uint8_t HID_REPORT_ID_ABSMOUSE = 10;
->>>>>>> Stashed changes
 
 namespace {
+
 constexpr uint8_t HID_A = 0x04;
 constexpr uint8_t HID_1 = 0x1E;
 constexpr uint8_t HID_ENTER = 0x28;
@@ -67,18 +68,6 @@ constexpr uint8_t HID_PRINTSCREEN = 0x46;
 constexpr uint8_t HID_SCROLLLOCK = 0x47;
 constexpr uint8_t HID_PAUSE = 0x48;
 
-<<<<<<< Updated upstream
-void applyModifiers(uint8_t modifiers) {
-  if (modifiers & 0x01) Keyboard.pressRaw(0xE0);
-  if (modifiers & 0x02) Keyboard.pressRaw(0xE1);
-  if (modifiers & 0x04) Keyboard.pressRaw(0xE2);
-  if (modifiers & 0x08) Keyboard.pressRaw(0xE3);
-  if (modifiers & 0x10) Keyboard.pressRaw(0xE4);
-  if (modifiers & 0x20) Keyboard.pressRaw(0xE5);
-  if (modifiers & 0x40) Keyboard.pressRaw(0xE6);
-  if (modifiers & 0x80) Keyboard.pressRaw(0xE7);
-}
-=======
 // Plain standard 8-byte boot keyboard report descriptor (no report ID)
 static const uint8_t boot_keyboard_report_desc[] = {
   TUD_HID_REPORT_DESC_KEYBOARD()
@@ -209,6 +198,14 @@ static uint8_t mouseBtns = 0;
 static int16_t lastAbsX = 0;
 static int16_t lastAbsY = 0;
 
+bool usbHidReady() {
+  return pHid != nullptr && pHid->ready();
+}
+
+bool bleReady() {
+  return ble_hid::connected();
+}
+
 void applyModifiersNormal(uint8_t modifiers) {
   if (!pNormalKb) return;
   if (modifiers & 0x01) pNormalKb->pressRaw(0xE0);
@@ -219,18 +216,13 @@ void applyModifiersNormal(uint8_t modifiers) {
   if (modifiers & 0x20) pNormalKb->pressRaw(0xE5);
   if (modifiers & 0x40) pNormalKb->pressRaw(0xE6);
   if (modifiers & 0x80) pNormalKb->pressRaw(0xE7);
->>>>>>> Stashed changes
 }
+
+} // namespace
 
 namespace hid_backend {
 
 void begin() {
-<<<<<<< Updated upstream
-  HID.begin();
-  Keyboard.begin();
-  USB.begin();
-  debug::info("USB HID started");
-=======
   String mode = settings::getUsbMode();
   mode.toUpperCase();
 
@@ -253,7 +245,6 @@ void begin() {
     pHid->begin();
     USB.begin();
   }
->>>>>>> Stashed changes
 }
 
 bool keyNameToHid(const String &input, uint8_t &outCode) {
@@ -334,19 +325,55 @@ bool keyNameToHid(const String &input, uint8_t &outCode) {
 }
 
 void pressModifier(uint8_t modMask) {
-  applyModifiers(modMask);
+  bool u = usbHidReady();
+  bool b = bleReady();
+  if (b) ble_hid::pressModifier(modMask);
+  if (u) {
+    if (isBootMode && pBootKb) {
+      pBootKb->setModifiers(modMask);
+      delay(BOOT_HOLD_MS);
+    } else if (!isBootMode) {
+      applyModifiersNormal(modMask);
+    }
+  } else if (b) {
+    delay(8);
+  }
 }
 
 void pressKeyHeld(uint8_t hidKeycode) {
-  Keyboard.pressRaw(hidKeycode);
+  bool u = usbHidReady();
+  bool b = bleReady();
+  if (b) ble_hid::pressKeyHeld(hidKeycode);
+  if (u) {
+    if (isBootMode && pBootKb) {
+      pBootKb->pressKeyHeld(hidKeycode);
+      delay(BOOT_HOLD_MS);
+    } else if (!isBootMode && pNormalKb) {
+      pNormalKb->pressRaw(hidKeycode);
+    }
+  } else if (b) {
+    delay(8);
+  }
 }
 
 void pressReport(uint8_t modifiers, const uint8_t *keys, uint8_t keyCount) {
-  applyModifiers(modifiers);
-  for (uint8_t i = 0; i < keyCount && i < 6; ++i) {
-    if (keys[i]) Keyboard.pressRaw(keys[i]);
+  bool u = usbHidReady();
+  bool b = bleReady();
+  if (b) ble_hid::sendKeyboardReport(modifiers, keys, keyCount);
+  if (u) {
+    if (isBootMode && pBootKb) {
+      pBootKb->sendRawReport(modifiers, keys, keyCount);
+      delay(BOOT_HOLD_MS);
+    } else if (!isBootMode) {
+      applyModifiersNormal(modifiers);
+      for (uint8_t i = 0; i < keyCount && i < 6; ++i) {
+        if (keys[i] && pNormalKb) pNormalKb->pressRaw(keys[i]);
+      }
+      delay(5);
+    }
+  } else if (b) {
+    delay(8);
   }
-  delay(5);
 }
 
 void pressKeycode(uint8_t hidKeycode, uint8_t modifiers) {
@@ -362,15 +389,32 @@ bool pressNamedCombo(const String &keyName, uint8_t modifiers) {
 }
 
 void releaseAll() {
-  Keyboard.releaseAll();
+  bool u = usbHidReady();
+  bool b = bleReady();
+  if (b) ble_hid::releaseKeyboard();
+  if (u) {
+    if (isBootMode && pBootKb) {
+      pBootKb->releaseAll();
+      delay(BOOT_RELEASE_GAP_MS);
+    } else if (!isBootMode && pNormalKb) {
+      pNormalKb->releaseAll();
+      delay(4);
+    }
+  } else if (b) {
+    delay(8);
+  }
 }
 
 void sendText(const String &text) {
-  Keyboard.print(text);
+  if (isBootMode || bleReady()) {
+    keyboard_locale::write(text);
+  } else if (pNormalKb && usbHidReady()) {
+    pNormalKb->print(text);
+  }
 }
 
 void sendTextLn(const String &text) {
-  Keyboard.print(text);
+  sendText(text);
   pressEnter();
 }
 
@@ -385,15 +429,14 @@ void pressArrowDown() { pressKeycode(HID_DOWN, 0); }
 void pressArrowLeft() { pressKeycode(HID_LEFT, 0); }
 void pressArrowRight() { pressKeycode(HID_RIGHT, 0); }
 
-<<<<<<< Updated upstream
-}
-=======
 bool mouseAvailable() {
-  return !isBootMode && pRelMouse != nullptr && pAbsMouse != nullptr;
+  return (!isBootMode && pRelMouse != nullptr && pAbsMouse != nullptr) || bleReady();
 }
 
 void mouseMove(int16_t dx, int16_t dy, int8_t wheel, int8_t pan) {
-  if (!mouseAvailable()) return;
+  bool usbOk = (!isBootMode && pRelMouse != nullptr && usbHidReady());
+  bool bleOk = bleReady();
+  if (!usbOk && !bleOk) return;
   int16_t remX = dx;
   int16_t remY = dy;
   int8_t remW = wheel;
@@ -401,7 +444,8 @@ void mouseMove(int16_t dx, int16_t dy, int8_t wheel, int8_t pan) {
   do {
     int8_t sx = (remX > 127) ? 127 : ((remX < -127) ? -127 : static_cast<int8_t>(remX));
     int8_t sy = (remY > 127) ? 127 : ((remY < -127) ? -127 : static_cast<int8_t>(remY));
-    pRelMouse->send(mouseBtns, sx, sy, remW, remP);
+    if (usbOk) pRelMouse->send(mouseBtns, sx, sy, remW, remP);
+    if (bleOk) ble_hid::sendRelMouse(mouseBtns, sx, sy, remW, remP);
     remX -= sx;
     remY -= sy;
     remW = 0;
@@ -411,38 +455,56 @@ void mouseMove(int16_t dx, int16_t dy, int8_t wheel, int8_t pan) {
 }
 
 void mouseMoveAbs(int16_t x, int16_t y, int8_t wheel, int8_t pan) {
-  if (!mouseAvailable()) return;
+  bool usbOk = (!isBootMode && pAbsMouse != nullptr && usbHidReady());
+  bool bleOk = bleReady();
+  if (!usbOk && !bleOk) return;
   lastAbsX = constrain(x, 0, 32767);
   lastAbsY = constrain(y, 0, 32767);
-  pAbsMouse->send(mouseBtns, lastAbsX, lastAbsY, wheel, pan);
+  if (usbOk) pAbsMouse->send(mouseBtns, lastAbsX, lastAbsY, wheel, pan);
+  if (bleOk) ble_hid::sendAbsMouse(mouseBtns, lastAbsX, lastAbsY, wheel, pan);
 }
 
 void mouseClick(uint8_t buttons) {
-  if (!mouseAvailable()) return;
+  bool usbOk = (!isBootMode && pRelMouse != nullptr && usbHidReady());
+  bool bleOk = bleReady();
+  if (!usbOk && !bleOk) return;
   uint8_t prev = mouseBtns;
-  pRelMouse->send(prev | buttons, 0, 0, 0, 0);
+  uint8_t down = prev | buttons;
+  uint8_t up = prev & static_cast<uint8_t>(~buttons);
+  if (usbOk) pRelMouse->send(down, 0, 0, 0, 0);
+  if (bleOk) ble_hid::sendRelMouse(down, 0, 0, 0, 0);
   delay(12);
-  pRelMouse->send(prev & static_cast<uint8_t>(~buttons), 0, 0, 0, 0);
-  mouseBtns = prev & static_cast<uint8_t>(~buttons);
+  if (usbOk) pRelMouse->send(up, 0, 0, 0, 0);
+  if (bleOk) ble_hid::sendRelMouse(up, 0, 0, 0, 0);
+  mouseBtns = up;
   delay(4);
 }
 
 void mousePress(uint8_t buttons) {
-  if (!mouseAvailable()) return;
+  bool usbOk = (!isBootMode && pRelMouse != nullptr && usbHidReady());
+  bool bleOk = bleReady();
+  if (!usbOk && !bleOk) return;
   mouseBtns |= buttons;
-  pRelMouse->send(mouseBtns, 0, 0, 0, 0);
+  if (usbOk) pRelMouse->send(mouseBtns, 0, 0, 0, 0);
+  if (bleOk) ble_hid::sendRelMouse(mouseBtns, 0, 0, 0, 0);
 }
 
 void mouseRelease(uint8_t buttons) {
-  if (!mouseAvailable()) return;
+  bool usbOk = (!isBootMode && pRelMouse != nullptr && usbHidReady());
+  bool bleOk = bleReady();
+  if (!usbOk && !bleOk) return;
   mouseBtns &= static_cast<uint8_t>(~buttons);
-  pRelMouse->send(mouseBtns, 0, 0, 0, 0);
+  if (usbOk) pRelMouse->send(mouseBtns, 0, 0, 0, 0);
+  if (bleOk) ble_hid::sendRelMouse(mouseBtns, 0, 0, 0, 0);
 }
 
 void mouseReleaseAll() {
-  if (!mouseAvailable()) return;
+  bool usbOk = (!isBootMode && pRelMouse != nullptr && usbHidReady());
+  bool bleOk = bleReady();
+  if (!usbOk && !bleOk) return;
   mouseBtns = 0;
-  pRelMouse->send(0, 0, 0, 0, 0);
+  if (usbOk) pRelMouse->send(0, 0, 0, 0, 0);
+  if (bleOk) ble_hid::sendRelMouse(0, 0, 0, 0, 0);
 }
 
 uint8_t mouseButtons() {
@@ -450,4 +512,3 @@ uint8_t mouseButtons() {
 }
 
 } // namespace hid_backend
->>>>>>> Stashed changes

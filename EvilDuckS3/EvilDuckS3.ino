@@ -10,6 +10,7 @@
 #include "com.h"
 #include "cli.h"
 #include "hid_backend.h"
+#include "ble_hid.h"
 #include "keyboard_locale.h"
 #include "led.h"
 #include "attackmode.h"
@@ -41,6 +42,7 @@ void setup() {
   }
 
   hid_backend::begin();
+  ble_hid::begin();
   keyboard_locale::begin();
   attackmode::begin();
 
